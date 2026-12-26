@@ -12,4 +12,4 @@ import (
 
 // Dirname strips the final component from each input path; see the command
 // package for the semantics.
-func Dirname(opts ...any) gloo.Command[[]byte, []byte] { return command.Dirname(opts...) }
+func Dirname() gloo.Command[[]byte, []byte] { return command.Dirname() }

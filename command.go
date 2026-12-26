@@ -1,67 +1,41 @@
+// Package command provides dirname, which removes the last part of each path.
 package command
 
 import (
+	"bytes"
+
 	gloo "github.com/gloo-foo/framework"
 	"github.com/gloo-foo/framework/patterns"
 )
 
-const (
-	// pathSeparator is the byte GNU dirname treats as a path component delimiter.
-	pathSeparator = '/'
-	// currentDir is the result for a path with no directory part (e.g. "file"),
-	// an empty path, or ".".
-	currentDir = '.'
-)
+// separator is the text between two parts of a path.
+const separator = "/"
 
-// Dirname returns a Command that strips the final component from each input
-// path, equivalent to the Unix dirname(1) utility.
+// Dirname outputs the directory part of each input path, as GNU dirname does.
 //
-// It matches GNU dirname's pure string semantics: trailing separators are
-// removed, the last component is dropped, and remaining trailing separators are
-// removed. Interior separators are preserved and "." / ".." are not resolved, so
-// "a//b//c" yields "a//b" and "/foo/.." yields "/foo".
-func Dirname(_ ...any) gloo.Command[[]byte, []byte] {
-	return patterns.Map(func(line []byte) ([]byte, error) {
-		return dir(line), nil
-	})
+//   - D1: The last part and the slashes around it are removed.
+//   - D2: The directory part of a path in the root directory, or of the root
+//     itself, is "/".
+//   - D3: The directory part of a path without a slash before its last part is
+//     ".". An empty path has the same result.
+//   - D4: The rest of the path is unchanged: repeated slashes, "." and ".."
+//     stay.
+func Dirname() gloo.Command[[]byte, []byte] {
+	return patterns.Map(func(path []byte) ([]byte, error) { return directory(path), nil })
 }
 
-// dir computes the GNU dirname of path as a pipeline of string transforms:
-// drop trailing separators, drop the last component, drop trailing separators.
-func dir(path []byte) []byte {
-	if len(path) == 0 {
-		return []byte{currentDir}
+// directory returns the directory part of path.
+func directory(path []byte) []byte {
+	name := bytes.TrimRight(path, separator)
+	parent := name[:bytes.LastIndex(name, []byte(separator))+1]
+	switch {
+	case len(name) == 0 && len(path) > 0:
+		return []byte(separator)
+	case len(parent) == 0:
+		return []byte(".")
 	}
-	trimmed := trimTrailingSeparators(path)
-	if len(trimmed) == 0 {
-		return []byte{pathSeparator}
+	if parent = bytes.TrimRight(parent, separator); len(parent) == 0 {
+		return []byte(separator)
 	}
-	parent := trimLastComponent(trimmed)
-	if len(parent) == 0 {
-		return []byte{currentDir}
-	}
-	cleaned := trimTrailingSeparators(parent)
-	if len(cleaned) == 0 {
-		return []byte{pathSeparator}
-	}
-	return cleaned
-}
-
-// trimTrailingSeparators returns path without any trailing separator bytes.
-func trimTrailingSeparators(path []byte) []byte {
-	end := len(path)
-	for end > 0 && path[end-1] == pathSeparator {
-		end--
-	}
-	return path[:end]
-}
-
-// trimLastComponent returns path without its final separator-free component,
-// keeping any separators that precede that component.
-func trimLastComponent(path []byte) []byte {
-	end := len(path)
-	for end > 0 && path[end-1] != pathSeparator {
-		end--
-	}
-	return path[:end]
+	return parent
 }
